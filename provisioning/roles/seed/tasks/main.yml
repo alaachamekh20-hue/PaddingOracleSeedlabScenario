@@ -1,0 +1,19 @@
+---
+- name: Create lab directory
+  ansible.builtin.file:
+    path: /home/seed/Labsetup
+    state: directory
+    owner: seed
+    group: seed
+    mode: "0755"
+
+- name: Copy helper and attack skeleton
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/home/seed/Labsetup/{{ item }}"
+    owner: seed
+    group: seed
+    mode: "0644"
+  loop:
+    - padding_oracle_client.py
+    - manual_attack.py

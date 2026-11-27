@@ -1,0 +1,187 @@
+{
+  "title": "Cryptography: Padding Oracle Attack Lab",
+  "description": "A hands-on cyber range training lab based on the SEED Labs Padding Oracle Attack Lab. Students study PKCS#7 padding in AES-CBC, perform a manual padding oracle attack on a known message, then automate the attack to recover a secret unique to their sandbox.",
+  "prerequisites": [
+    "Basic knowledge of Python 3 and TCP sockets",
+    "Understanding of block ciphers and CBC mode",
+    "Familiarity with hexadecimal and XOR operations"
+  ],
+  "outcomes": [
+    "Understand PKCS#7 padding and why a full padding block is needed.",
+    "Understand how CBC decryption relates plaintext, ciphertext and the block cipher output.",
+    "Recover bytes of a plaintext block manually using only valid/invalid padding answers.",
+    "Automate a padding oracle attack to recover a complete multi-block secret message."
+  ],
+  "state": "UNRELEASED",
+  "show_stepper_bar": true,
+  "estimated_duration": 85,
+  "variant_sandboxes": true,
+  "levels": [
+    {
+      "title": "Introduction",
+      "level_type": "INFO_LEVEL",
+      "order": 0,
+      "estimated_duration": 5,
+      "minimal_possible_solve_time": null,
+      "content": "# Padding Oracle Attack Lab - Introduction\n\n## Disclaimer\nThis training lab is designed for **educational purposes only** inside an isolated cyber range sandbox.\n\n## Overview\nSome systems verify, when decrypting a ciphertext, whether the **padding** is valid and report an error if it is not. This seemingly harmless behavior enables the **padding oracle attack** (Vaudenay, 2002), which was found in Ruby on Rails, ASP.NET, OpenSSL and more.\n\nIn this lab you talk to two oracle servers. Each one holds a secret message encrypted with AES-128-CBC. You never see the key or the plaintext - only whether the padding of a ciphertext you send is *Valid* or *Invalid*. Your job is to recover the secret message from that single bit of information.\n\nTopics: secret-key encryption, encryption modes and paddings, padding oracle attack.\n\n## Lab Environment & Network Topology\n- **seed** (`10.1.30.10`): your student workstation (run the attacks from here).\n- **oracle** (`10.1.30.5`): hosts the two padding oracles.\n  - **Level 1** - TCP port `5000` (known debug plaintext, fixed key, manual attack)\n  - **Level 2** - TCP port `6000` (new key and IV on every connection, automated attack)\n- **router** (`10.1.30.1`): default gateway.\n\nDefault account on `seed`: `seed` / `dees`.\n\n## Scoring Structure (20 Points Total)\n- **Task 1: Getting Familiar with Padding** - `3 points`\n- **Task 2: Padding Oracle Attack (Level 1, manual)** - `7 points`\n- **Task 3: The First Byte of the Attack** - `3 points`\n- **Task 4: Padding Oracle Attack (Level 2, automated)** - `7 points`\n\nBased on the SEED Labs *Padding Oracle Attack Lab* by Wenliang Du (CC BY-NC-SA 4.0)."
+    },
+    {
+      "title": "Access the Sandbox",
+      "level_type": "ACCESS_LEVEL",
+      "order": 1,
+      "estimated_duration": 5,
+      "minimal_possible_solve_time": null,
+      "passkey": "start",
+      "cloud_content": "## Connecting to Your Sandbox\n\n1. In the topology visualization, right-click the **seed** node and select **Open GUI** (or SSH into `10.1.30.10`).\n2. Log in with:\n   - Username: **seed**\n   - Password: **dees**\n3. Open a terminal and verify that the lab files are present:\n   ```bash\n   ls -la /home/seed/Labsetup\n   ```\n   You should see `padding_oracle_client.py` and `manual_attack.py`.\n4. Verify that the oracle answers (press Ctrl+C to leave):\n   ```bash\n   nc 10.1.30.5 5000\n   ```\n   You should see one long hexadecimal line: the 16-byte IV followed by the ciphertext.\n5. Submit **start** to proceed to the first task.",
+      "local_content": "Local sandbox access."
+    },
+    {
+      "title": "Task 1: Getting Familiar with Padding",
+      "level_type": "TRAINING_LEVEL",
+      "order": 2,
+      "estimated_duration": 10,
+      "minimal_possible_solve_time": null,
+      "answer": "16",
+      "answer_variable_name": null,
+      "max_score": 3,
+      "content": "# Task 1: Getting Familiar with Padding\n\nBlock ciphers need padding when the plaintext length is not a multiple of the block size. AES uses 16-byte blocks and the **PKCS#7** padding scheme.\n\nCreate three files with 5, 10 and 16 bytes (`-n` avoids the trailing newline):\n```bash\ncd ~\necho -n \"12345\" > P5\necho -n \"1234567890\" > P10\necho -n \"1234567890123456\" > P16\n```\nEncrypt each one with AES-128-CBC, then decrypt with `-nopad` so the padding stays visible:\n```bash\nopenssl enc -aes-128-cbc -e -in P16 -out C16\nopenssl enc -aes-128-cbc -d -nopad -in C16 -out P16_new\nxxd P16_new\n```\n(OpenSSL asks for a password - use any, but the same one for both commands.)\n\nRepeat for `P5` and `P10` and look at the bytes added at the end.\n\n### Question\nHow many padding bytes are added to the **16-byte** file `P16`? Submit the number.",
+      "solution": "A 16-byte plaintext gets a complete extra block of padding: 16 bytes, each with value 0x10. Padding must always be present so the decryptor can tell where the data ends; otherwise a message that ends with a byte that looks like padding would be ambiguous.",
+      "solution_penalized": false,
+      "hints": [
+        {
+          "title": "openssl usage",
+          "content": "Use xxd on the file produced by 'openssl enc -d -nopad'. Count the bytes after your 16 data bytes.",
+          "hint_penalty": 0.5,
+          "order": 0
+        },
+        {
+          "title": "Why a full block?",
+          "content": "Padding is always added, even when the length is already a multiple of the block size.",
+          "hint_penalty": 1.0,
+          "order": 1
+        }
+      ],
+      "incorrect_answer_limit": 10,
+      "attachments": [],
+      "variant_answers": false,
+      "reference_solution": [],
+      "mitre_techniques": [],
+      "expected_commands": [],
+      "commands_required": false
+    },
+    {
+      "title": "Task 2: Padding Oracle Attack (Level 1, manual)",
+      "level_type": "TRAINING_LEVEL",
+      "order": 3,
+      "estimated_duration": 25,
+      "minimal_possible_solve_time": null,
+      "answer": "58f2d6edebd0",
+      "answer_variable_name": null,
+      "max_score": 7,
+      "content": "# Task 2: Padding Oracle Attack (Level 1, manual)\n\nThe Level 1 oracle listens on `10.1.30.5:5000`. It prints `IV || C1 || C2` (48 bytes in hex). When you send it `IV || ciphertext` it decrypts with its secret key and answers **Valid** or **Invalid** (padding check only).\n\nWith CBC, `P2 = C1 xor D2`, where `D2 = AES-Decrypt(C2)`. If you send a modified first block `CC1` instead of `C1`, the oracle checks the padding of `D2 xor CC1`. This lets you recover `D2` **one byte at a time, starting from the last byte**.\n\n### Steps\n1. Go to the lab directory:\n   ```bash\n   cd /home/seed/Labsetup\n   ```\n2. Open `manual_attack.py`. It already connects to the oracle, splits the ciphertext into `IV`, `C1`, `C2`, and tries all 256 values for the last byte of `CC1` (`K = 1`).\n3. Run it and note which value(s) of `i` make the padding *Valid*. Use it to derive `D2[15]`.\n4. Increase `K`, set the already-known bytes of `CC1` so the tail of the decrypted block equals `K`, and repeat to get `D2[14]`, `D2[13]`, ... (at least the last 6 bytes). **Keep notes of each step - a lab report needs them.**\n\n### Question\nSubmit the **last 6 bytes of D2** (`D2[10]` to `D2[15]`) as 12 lowercase hexadecimal characters, without spaces or `0x` prefixes.",
+      "solution": "Run manual_attack.py with K = 1, find the Valid i, compute D2[15] = i xor 0x01. For K = 2 set CC1[15] = D2[15] xor 0x02, try all values for CC1[14], and so on. After 6 rounds the last 6 bytes of D2 are 58f2d6edebd0.",
+      "solution_penalized": true,
+      "hints": [
+        {
+          "title": "Starting point",
+          "content": "For K = 1 a valid padding means the last decrypted byte is 0x01, so D2[15] = CC1[15] xor 0x01.",
+          "hint_penalty": 1.0,
+          "order": 0
+        },
+        {
+          "title": "Next round",
+          "content": "For K = 2 force the last decrypted byte to 0x02: CC1[15] = D2[15] xor 0x02. Then search CC1[14] until the oracle says Valid; D2[14] = CC1[14] xor 0x02.",
+          "hint_penalty": 1.5,
+          "order": 1
+        },
+        {
+          "title": "General rule",
+          "content": "For round K set CC1[16-j] = D2[16-j] xor K for all already-known j < K, then search CC1[16-K]. D2[16-K] = CC1[16-K] xor K.",
+          "hint_penalty": 2.0,
+          "order": 2
+        }
+      ],
+      "incorrect_answer_limit": 10,
+      "attachments": [],
+      "variant_answers": false,
+      "reference_solution": [],
+      "mitre_techniques": [],
+      "expected_commands": [],
+      "commands_required": false
+    },
+    {
+      "title": "Task 3: The First Byte of the Attack",
+      "level_type": "TRAINING_LEVEL",
+      "order": 4,
+      "estimated_duration": 10,
+      "minimal_possible_solve_time": null,
+      "answer": "01",
+      "answer_variable_name": null,
+      "max_score": 3,
+      "content": "# Task 3: The First Byte of the Attack\n\nWhen you target the last byte of `D2` (`K = 1`), you try every value `i` for `CC1[15]`. The oracle says **Valid** when the last byte of the decrypted block, `D2[15] xor CC1[15]`, forms a valid padding.\n\nThe simplest valid padding is a block ending with a **single** padding byte.\n\n### Question\nWhat is the value of that last decrypted byte (`D2[15] xor CC1[15]`) when the oracle first answers *Valid* in the normal case?\n\nSubmit it as 2 hexadecimal digits (for example `ff`).",
+      "solution": "The valid padding with a single padding byte ends with 0x01, so the answer is 01.",
+      "solution_penalized": false,
+      "hints": [
+        {
+          "title": "PKCS#7",
+          "content": "A one-byte padding contains the value 1 once.",
+          "hint_penalty": 0.5,
+          "order": 0
+        },
+        {
+          "title": "Answer format",
+          "content": "Two hexadecimal digits: 0x01 is written 01.",
+          "hint_penalty": 1.0,
+          "order": 1
+        }
+      ],
+      "incorrect_answer_limit": 10,
+      "attachments": [],
+      "variant_answers": false,
+      "reference_solution": [],
+      "mitre_techniques": [],
+      "expected_commands": [],
+      "commands_required": false
+    },
+    {
+      "title": "Task 4: Padding Oracle Attack (Level 2, automated)",
+      "level_type": "TRAINING_LEVEL",
+      "order": 5,
+      "estimated_duration": 35,
+      "minimal_possible_solve_time": null,
+      "answer": null,
+      "answer_variable_name": "flag_task2",
+      "max_score": 7,
+      "content": "# Task 4: Padding Oracle Attack (Level 2, automated)\n\nThe Level 2 oracle listens on `10.1.30.5:6000`. Its secret message is **unique to your sandbox**. Every time you open a **new connection** the oracle generates a new key and IV (the message stays the same); if you stay inside a connection the key and IV do not change.\n\nWrite a program that automates the attack from Task 2 and recovers **all blocks** of the secret message.\n\n### Hints on the setup\n- `padding_oracle_client.py` in `/home/seed/Labsetup` provides `PaddingOracle(host, port)`, `oracle.ctext` (IV + ciphertext) and `oracle.decrypt(data)` (returns `\"Valid\"` or `\"Invalid\"`).\n- Use **one** connection for the whole attack. The IV is also attacker-controlled, so you can treat `IV` as the \"previous block\" of the first ciphertext block.\n- The plaintext has the form `Secret: <token>`.\n\n### Question\nSubmit only the **16-character token** that follows `Secret: `.",
+      "solution": "Automate the byte-by-byte attack for each ciphertext block, using the previous block (or the IV) as the block you modify. Concatenate the recovered plaintext blocks, remove the padding, and submit the token that follows 'Secret: '.",
+      "solution_penalized": true,
+      "hints": [
+        {
+          "title": "Structure",
+          "content": "Write recover_D(block) that returns the 16 bytes of AES-Decrypt(block) using the oracle, then XOR with the previous block (IV for the first block).",
+          "hint_penalty": 1.0,
+          "order": 0
+        },
+        {
+          "title": "False positives",
+          "content": "For the last byte (K = 1), the oracle may say Valid for a padding of 0x02 0x02 instead of 0x01. Flip the second-to-last byte and ask again to rule this out.",
+          "hint_penalty": 1.5,
+          "order": 1
+        },
+        {
+          "title": "One block at a time",
+          "content": "Treat every ciphertext block independently: send (modified previous block) + (one ciphertext block) to the oracle.",
+          "hint_penalty": 2.0,
+          "order": 2
+        }
+      ],
+      "incorrect_answer_limit": 10,
+      "attachments": [],
+      "variant_answers": true,
+      "reference_solution": [],
+      "mitre_techniques": [],
+      "expected_commands": [],
+      "commands_required": false
+    }
+  ]
+}

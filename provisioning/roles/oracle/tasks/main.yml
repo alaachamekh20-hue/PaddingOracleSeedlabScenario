@@ -1,0 +1,70 @@
+---
+- name: Install Python crypto library
+  ansible.builtin.apt:
+    name:
+      - python3
+      - python3-pycryptodome
+    state: present
+    update_cache: true
+
+- name: Create oracle system user
+  ansible.builtin.user:
+    name: oracle
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+
+- name: Create oracle directory
+  ansible.builtin.file:
+    path: /opt/padding_oracle
+    state: directory
+    owner: root
+    group: oracle
+    mode: "0750"
+
+- name: Install oracle server
+  ansible.builtin.copy:
+    src: padding_oracle.py
+    dest: /opt/padding_oracle/padding_oracle.py
+    owner: root
+    group: oracle
+    mode: "0750"
+
+# NOTE: flag_task2 is the APG variable from variables.yml (unique per sandbox).
+# Reference it the same way your DirtyCow playbook references flag_task1/flag_task2.
+- name: Write Level 2 secret message (unique per sandbox)
+  ansible.builtin.copy:
+    content: "Secret: {{ flag_task2 }}"
+    dest: /opt/padding_oracle/secret_l2.txt
+    owner: root
+    group: oracle
+    mode: "0640"
+  no_log: true
+
+- name: Install systemd units
+  ansible.builtin.copy:
+    dest: "/etc/systemd/system/padding-oracle-l{{ item.level }}.service"
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Padding oracle level {{ item.level }}
+      After=network.target
+
+      [Service]
+      User=oracle
+      ExecStart=/usr/bin/python3 /opt/padding_oracle/padding_oracle.py --level {{ item.level }} --port {{ item.port }}{{ item.extra }}
+      Restart=always
+
+      [Install]
+      WantedBy=multi-user.target
+  loop:
+    - { level: 1, port: 5000, extra: "" }
+    - { level: 2, port: 6000, extra: " --secret-file /opt/padding_oracle/secret_l2.txt" }
+
+- name: Enable and start oracles
+  ansible.builtin.systemd:
+    name: "padding-oracle-l{{ item }}"
+    enabled: true
+    state: restarted
+    daemon_reload: true
+  loop: [1, 2]

@@ -1,0 +1,10 @@
+---
+- hosts: oracle
+  become: true
+  roles:
+    - oracle
+
+- hosts: seed
+  become: true
+  roles:
+    - seed
