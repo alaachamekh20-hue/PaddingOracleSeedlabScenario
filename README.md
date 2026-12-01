@@ -33,3 +33,37 @@ Protocol: on connect the server sends `hex(IV||ciphertext)\n`; client sends `hex
 - `flag_task2` in `roles/oracle/tasks/main.yml`: reference APG variables the same way your DirtyCow playbook does.
 - Add `Padding_Oracle.pdf` (the SEED handout) at the repo root, like `Dirty_COW.pdf`.
 - Test the oracle with `instructor/auto_attack_solution.py <oracle-ip> 6000` after provisioning.
+
+/////////////////
+from padding_oracle_client import PaddingOracle, xor
+
+oracle = PaddingOracle("10.1.30.5", 6000)      # une seule connexion pour tout l'exercice
+data = bytes(oracle.ctext)
+blocks = [data[i:i+16] for i in range(0, len(data), 16)]   # [IV, C1, C2, ...]
+
+def recover_D(c):
+    """Retrouve les 16 octets de D = AES_Decrypt(c)."""
+    D = bytearray(16)
+    for k in range(1, 17):                       # k = taille du padding visé
+        pos = 16 - k
+        cc = bytearray(16)
+        for j in range(1, k):                    # fixe les octets déjà connus
+            cc[16 - j] = D[16 - j] ^ k
+        for g in range(256):                      # teste les 256 valeurs
+            cc[pos] = g
+            if oracle.decrypt(bytes(cc) + c) != "Valid":
+                continue
+            if k == 1:                            # écarte le faux positif "02 02"
+                t = bytearray(cc); t[pos - 1] ^= 0xFF
+                if oracle.decrypt(bytes(t) + c) != "Valid":
+                    continue
+            D[pos] = g ^ k
+            break
+    return D
+
+plain = b""
+for i in range(1, len(blocks)):
+    # P(i) = D(C_i) XOR bloc précédent (IV pour le premier bloc)
+    plain += bytes(xor(recover_D(blocks[i]), blocks[i - 1]))
+
+print(plain[:-plain[-1]])     # on enlève le padding à la fin
